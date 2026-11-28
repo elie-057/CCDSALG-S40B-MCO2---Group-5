@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 
 #define ROWS 12
 #define COLUMNS 8
@@ -38,9 +39,22 @@ typedef struct
 	aln* head;
 } adjList;
 
+int columnDistance(int colA, int colB)
+{
+	if (colA > colB)
+		return colA - colB;	
+		
+	return colB - colA;	
+}
+
+int randomNumber(int low, int high)
+{
+	return low + rand() % (high - low + 1);
+}
+
 nodeType obtainArbitraryNodeType()
 {
-	int pick = rand() % 100;
+	int pick = randomNumber(1, 100);
 	
 	if (pick < 40)
 		return ENEMY;
@@ -89,172 +103,226 @@ void initiateMap(map* m)
 	}
 }
 
+int validNodeType(map* m, int row, int col, nodeType nt)
+{
+	int c;
+	
+	if (nt == TREASURE || nt == MERCHANT || nt == REST)
+	{
+		if (row > 0)
+		{
+			for (c = 0; c < COLUMNS; c++)
+			{
+				if (columnDistance(col, c) <= 2 &&
+					m->isNode[row - 1][c] &&
+					m->N[row - 1][c].nt == nt)
+					return 0;
+			}
+		}
+		
+		if (nt == REST && row == ROWS - 2)
+		{
+			for (c = 0; c < COLUMNS; c++)
+            {
+                if (columnDistance(col, c) <= 2 &&
+                	m->isNode[ROWS - 1][c])
+                    return 0;
+            }
+		}
+	}
+	
+	return 1;
+}
+
 void createMap(map* m)
 {
-	int nodesFirstRow = (rand() % 3) + 3;
-	int usedColumns[COLUMNS] = {0};
+	nodeType nt;
+	int c, i, r, ctr, attempts, next, placed, found, allowed, tried, valid;
 	
-	for (int i = 0; i < nodesFirstRow; i++) 
+	for (r = 0; r < ROWS; r++) 
 	{
-		int c;
-		
-		do
+		while (1)
 		{
-			c = rand() % COLUMNS;
-		} while (usedColumns[c]);
-
-        usedColumns[c] = 1;
-        m->isNode[0][c] = 1;
-        m->N[0][c].nt = ENEMY;
-    }
-    
-    for (int r = 1; r < ROWS - 1; r++) 
-	{
-        int nodes = (rand() % COLUMNS) + 1;
-        
-        for (int c = 0; c < COLUMNS; c++) 
-			usedColumns[c] = 0;
-
-        for (int i = 0; i < COLUMNS && i < nodes; i++) 
-		{
-            int c;
-            
-            do 
-			{ 
-				c = rand() % COLUMNS; 
-			} while (usedColumns[c]);
-			
-            usedColumns[c] = 1;
-
-            m->isNode[r][c] = 1;
-
-            nodeType nt;
-            int allowed = 0, tries = 0;
-
-            do 
-			{
-                nt = obtainArbitraryNodeType();
-                
-                if (nt == MERCHANT || nt == REST || nt == TREASURE) 
-				{
-                    int straightFound = 0;
-                    
-                    if (c > 0 && m->isNode[r][c - 1] && m->N[r][c - 1].nt == nt) 
-						straightFound = 1;
-						
-                    if (r > 0 && m->isNode[r - 1][c] && m->N[r - 1][c].nt == nt) 
-						straightFound = 1;
-
-                    if (tries > 10 || !straightFound) 
-						allowed = 1;
-                } 
+			if (r == ROWS - 1 || r == 0)
+				ctr = randomNumber(3, 5);
 				
-				else 
-                    allowed = 1;
-            
-                tries++;
-            } while (!allowed);
-
-            m->N[r][c].nt = nt;
-        }
-    }
-    
-    int nodesLastRow = (rand() % 3) + 3;
-    
-    for (int c = 0; c < COLUMNS; c++) 
-		usedColumns[c] = 0;
-
-    for (int i = 0; i < nodesLastRow; i++) 
-	{
-        int c;
-        
-        do 
-		{ 
-			c = rand() % COLUMNS; 
-		} while (usedColumns[c]);
+			else
+				ctr = randomNumber(1, COLUMNS);
+				
+			attempts = 0;
+			allowed = 0;
+			
+			while (attempts < 200)
+			{
+				placed = 0;
+				
+				for (c = 0; c < COLUMNS; c++)
+                {
+                    m->isNode[r][c] = 0;
+                    m->N[r][c].nt = EMPTY;
+                    m->N[r][c].outgoCtr = 0;
+                }
+                
+                while (placed < ctr)
+                {
+                	c = randomNumber(0, COLUMNS - 1);
+                	
+                	if (!m->isNode[r][c])
+                	{
+                		m->isNode[r][c] = 1;
+                		placed++;
+					}
+				}
+				
+				allowed = 1;
+				
+				if (r > 0)
+				{
+					for (c = 0; c < COLUMNS; c++)
+					{
+						if (m->isNode[r - 1][c])
+						{
+							found = 0;
+							
+							for (next = 0; next < COLUMNS; next++)
+							{
+								if (columnDistance(c, next) <= 2 && m->isNode[r][next])
+									found = 1;
+							}
+							
+							if (!found)
+							{
+								allowed = 0;
+								break;
+							}
+						}
+					}
+				}
+				
+				if (allowed)
+					break;
+					
+				attempts++;
+			}
+			
+			if (allowed)
+				break;
+		}
 		
-        usedColumns[c] = 1;
+		for (i = 0; i < COLUMNS; i++)
+        {
+            if (m->isNode[r][i])
+            {
+                if (r == 0)
+                    nt = ENEMY;
+                    
+                else if (r == ROWS - 1)
+                    nt = REST;
+                    
+                else
+                {
+                    valid = 0;
+                    nt = ENEMY;
 
-        m->isNode[ROWS - 1][c] = 1;
-        m->N[ROWS - 1][c].nt = REST;
-    }
+                    for (tried = 0; tried < 100; tried++)
+                    {
+                        nt = obtainArbitraryNodeType();
+                        if (validNodeType(m, r, i, nt))
+                        {
+                            valid = 1;
+                            break;
+                        }
+                    }
+
+                    if (!valid)
+                        nt = ENEMY;
+                }
+
+                m->N[r][i].nt = nt;
+            }
+        }
+	}
 }
 
 void makeSides(map* m) 
 {
-	int maximumRowEdges = COLUMNS * 2;
+	int maximumRowEdges = COLUMNS * 2, r, c, rowSourceColumns[COLUMNS * 2],
+	rowDestinationColumns[COLUMNS * 2], rowEdgeCtr, nextRow, targetCtr, 
+	columnDifference, potentialTargets[COLUMNS], maximumEdges, makeEdges, i,
+	j, k, chosenTargets[COLUMNS], chosenIndex, tries, crosses, l, destinationID;
 	
-    for (int r = 0; r < ROWS - 1; r++) 
-	{
-		int rowSourceColumns[COLUMNS * 2];
-		int rowDestinationColumns[COLUMNS * 2];
-		int rowEdgeCtr = 0;
-		
-        for (int c = 0; c < COLUMNS; c++) 
+    for (r = 0; r < ROWS - 1; r++) 
+	{	
+		rowEdgeCtr = 0;
+	
+        for (c = 0; c < COLUMNS; c++) 
 		{
             if (m->isNode[r][c]) 
 			{
-				int potentialTargets[COLUMNS];
-                int nextRow = r + 1;
-                int targetCtr = 0;
+                nextRow = r + 1;
+                targetCtr = 0;
 
-                for (int i = 0; i < COLUMNS; i++) 
+                for (i = 0; i < COLUMNS; i++) 
 				{
                     if (m->isNode[nextRow][i]) 
 					{
-                        int columnDifference;
+                        columnDifference = columnDistance(c, i);
                         
-                        if (c > i)
-                        	columnDifference = c - i;
+                        if (columnDifference <= 2)
+                        {
+                        	potentialTargets[targetCtr] = i;
+                        	targetCtr++;
+						}
                         	
-                        else
-                        	columnDifference = i - c;
-                        
-                        if (columnDifference <= 2)  
-                            potentialTargets[targetCtr++] = i;
                     }
                 }
 
                 if (targetCtr > 0) 
 				{
-                    int maximumEdges;
-                    
                     if (targetCtr > 2) 
                         maximumEdges = 2;
                         
                     else 
                         maximumEdges = targetCtr;
                     
-                    int makeEdges = (rand() % maximumEdges) + 1;
-                    int chosenTargets[COLUMNS] = {0};
-
-                    for (int e = 0; e < makeEdges; e++) 
+                    makeEdges = randomNumber(1, maximumEdges);
+					
+					for (j = 0; j < COLUMNS; j++)
+						chosenTargets[j] = 0;
+					
+                    for (k = 0; k < makeEdges; k++) 
 					{
-                        int chosenIndex, tries = 0, crosses = 0;
-                        
-                        do 
+                        chosenIndex = -1; 
+						tries = 0; 
+						crosses = 1;
+						
+						while (tries < 15 && (crosses || chosenTargets[chosenIndex] || chosenIndex == -1))
 						{
+							chosenIndex = potentialTargets[randomNumber(0, targetCtr - 1)];
 							crosses = 0;
-                            chosenIndex = potentialTargets[rand() % targetCtr];
-                            
-                            for (int f = 0; f < rowEdgeCtr; f++)
+							
+							for (l = 0; l < rowEdgeCtr; l++)
                             {
-                            	if ((rowSourceColumns[f] > c && rowDestinationColumns[f] < chosenIndex) || (rowSourceColumns[f] < c && rowDestinationColumns[f] > chosenIndex))
-                            		crosses = 1;
-							}
-                            
-                            tries++;
-                        } while (tries < 15 && (crosses || chosenTargets[chosenIndex]));
+                                if ((rowSourceColumns[l] > c &&
+                                     rowDestinationColumns[l] < chosenIndex) ||
+                                    (rowSourceColumns[l] < c &&
+                                     rowDestinationColumns[l] > chosenIndex))
+                                    crosses = 1;
+                            }
 
-                        if (rowEdgeCtr < maximumRowEdges && !crosses && m->N[r][c].outgoCtr < COLUMNS && !chosenTargets[chosenIndex]) 
+                            tries++;
+						}
+
+                        if (rowEdgeCtr < maximumRowEdges && chosenIndex != -1 && !crosses && m->N[r][c].outgoCtr < COLUMNS && !chosenTargets[chosenIndex]) 
 						{
                             chosenTargets[chosenIndex] = 1;
                             rowSourceColumns[rowEdgeCtr] = c;
                             rowDestinationColumns[rowEdgeCtr] = chosenIndex;
                             rowEdgeCtr++;
-                            
-                            int destinationID = m->N[nextRow][chosenIndex].id;
-                            m->N[r][c].outgo[m->N[r][c].outgoCtr++] = destinationID;
+
+                            destinationID = m->N[nextRow][chosenIndex].id;
+                            m->N[r][c].outgo[m->N[r][c].outgoCtr] = destinationID;
+                            m->N[r][c].outgoCtr++;
                         }
                 	}
 				}
@@ -265,16 +333,19 @@ void makeSides(map* m)
 
 void displayNodeTable(map* m) 
 {
+	node n;
+	int r, c;
+	
     printf("----- Node Position & Type Table -----\n");
     printf("%s | %s | %s | %s\n", "Node ID", "Row", "Col", "Type");
 
-    for (int r = 0; r < ROWS; r++) 
+    for (r = 0; r < ROWS; r++) 
 	{
-        for (int c = 0; c < COLUMNS; c++) 
+        for (c = 0; c < COLUMNS; c++) 
 		{
             if (m->isNode[r][c]) 
 			{
-                node n = m->N[r][c];
+                n = m->N[r][c];
                 printf("ID: %02d | R: %02d  | C: %02d  | %s\n", n.id, n.row + 1, n.column + 1, obtainNodeTypeName(n.nt));
             }
         }
@@ -285,24 +356,27 @@ void displayNodeTable(map* m)
 
 void makeAdjacencyMatrix(map* m, int am[SUM_NODES][SUM_NODES]) 
 {
-    for (int i = 0; i < SUM_NODES; i++) 
+	int i, j, r, c, k, sourceID, destinationID;
+	node n;
+	
+    for (i = 0; i < SUM_NODES; i++) 
 	{
-        for (int j = 0; j < SUM_NODES; j++) 
+        for (j = 0; j < SUM_NODES; j++) 
             am[i][j] = 0;
     }
 
-    for (int r = 0; r < ROWS; r++) 
+    for (r = 0; r < ROWS; r++) 
 	{
-        for (int c = 0; c < COLUMNS; c++) 
+        for (c = 0; c < COLUMNS; c++) 
 		{
             if (m->isNode[r][c]) 
 			{
-                node n = m->N[r][c];
-                int sourceID = n.id;
+                n = m->N[r][c];
+                sourceID = n.id;
                 
-                for (int i = 0; i < n.outgoCtr; i++) 
+                for (k = 0; k < n.outgoCtr; k++) 
 				{
-                    int destinationID = n.outgo[i];
+                    destinationID = n.outgo[k];
                     am[sourceID][destinationID] = 1;
                 }
             }
@@ -312,24 +386,29 @@ void makeAdjacencyMatrix(map* m, int am[SUM_NODES][SUM_NODES])
 
 void createAdjacencyList(map* m, adjList al[SUM_NODES]) 
 {
-    for (int i = 0; i < SUM_NODES; i++) 
+	int i, r, c, sourceID, destinationID, j;
+    node n;
+    struct adjacencyListNode* newNode;
+	
+    for (i = 0; i < SUM_NODES; i++) 
         al[i].head = NULL;
 
-    for (int r = 0; r < ROWS; r++) 
+    for (r = 0; r < ROWS; r++) 
 	{
-        for (int c = 0; c < COLUMNS; c++) 
+        for (c = 0; c < COLUMNS; c++) 
 		{
             if (m->isNode[r][c]) 
 			{
-                node n = m->N[r][c];
-                int sourceID = n.id;
+                n = m->N[r][c];
+                sourceID = n.id;
 
-                for (int i = 0; i < n.outgoCtr; i++) 
+                for (j = 0; j < n.outgoCtr; j++) 
 				{
-                    int destinationID = n.outgo[i];
+                    destinationID = n.outgo[j];
 
-                    struct adjacencyListNode* newNode = (struct adjacencyListNode*)malloc(sizeof(struct adjacencyListNode));
-                    if (newNode != NULL)
+                    newNode = (struct adjacencyListNode*)malloc(sizeof(struct adjacencyListNode));
+                    
+					if (newNode != NULL)
                     {
                     	newNode->destinationID = destinationID;
                     	newNode->next = al[sourceID].head;
@@ -341,24 +420,38 @@ void createAdjacencyList(map* m, adjList al[SUM_NODES])
     }
 }
 
-void showAdjacencyMatrix(int M[SUM_NODES][SUM_NODES]) 
+void showAdjacencyMatrix(map* m, int M[SUM_NODES][SUM_NODES]) 
 {
-    printf("----- Adjacency Matrix (Sample 15x15) -----\n");
-    printf("Note: Displaying the first 15 nodes for precise console result\n");
+	int activeNodes[SUM_NODES];
+    int activeCtr = 0;
+    int r, c, i, j, k;
 
-    int max = 15;
-    
-    for (int i = 0; i < max; i++) 
-		printf("%3d ", i);
+    for (r = 0; r < ROWS; r++)
+    {
+        for (c = 0; c < COLUMNS; c++)
+        {
+            if (m->isNode[r][c])
+            {
+                activeNodes[activeCtr] = m->N[r][c].id;
+                activeCtr++;
+            }
+        }
+    }
+	
+    printf("----- Adjacency Matrix (Active Nodes) -----\n");
+    printf("     ");
 
-    printf("\n");
+    for (i = 0; i < activeCtr; i++) 
+		printf("%3d ", activeNodes[i]);
+		
+	printf("\n");
 
-    for (int i = 0; i < max; i++) 
+    for (j = 0; j < activeCtr; j++) 
 	{
-        printf("%2d |", i);
+        printf("%3d ", activeNodes[j]);
         
-        for (int j = 0; j < max; j++) 
-            printf("%3d ", M[i][j]);
+        for (k = 0; k < activeCtr; k++) 
+            printf("%3d ", M[activeNodes[j]][activeNodes[k]]);
             
         printf("\n");
     }
@@ -368,14 +461,17 @@ void showAdjacencyMatrix(int M[SUM_NODES][SUM_NODES])
 
 void showAdjacencyList(adjList al[SUM_NODES]) 
 {
+	int i;
+	struct adjacencyListNode* temp;
+	
     printf("----- Adjacency List -----\n");
 
-    for (int i = 0; i < SUM_NODES; i++) 
+    for (i = 0; i < SUM_NODES; i++) 
 	{
         if (al[i].head != NULL) 
 		{
             printf("Node %2d -> ", i);
-            struct adjacencyListNode* temp = al[i].head;
+            temp = al[i].head;
             
             while (temp != NULL) 
 			{
@@ -392,22 +488,32 @@ void showAdjacencyList(adjList al[SUM_NODES])
 
 void discardAdjacencyList(adjList al[SUM_NODES]) 
 {
-    for (int i = 0; i < SUM_NODES; i++) 
+	int i;
+	struct adjacencyListNode* now;
+	struct adjacencyListNode* nextNode;
+	
+    for (i = 0; i < SUM_NODES; i++) 
 	{
-        struct adjacencyListNode* now = al[i].head;
+        now = al[i].head;
         
         while (now != NULL) 
 		{
-            struct adjacencyListNode* nextNode = now->next;
+            nextNode = now->next;
             free(now);
             now = nextNode;
         }
+        
+        al[i].head = NULL;
     }
 }
 
 int main()
 {
 	map m;
+	int adjacencyMatrix[SUM_NODES][SUM_NODES];
+	adjList adjacencyList[SUM_NODES];
+	
+	srand((unsigned int)time(NULL));
 	
 	printf("--------------------\n");
 	printf("<<< Slay the Spire >>>\n");
@@ -419,11 +525,9 @@ int main()
 	
 	displayNodeTable(&m);
 	
-	int adjacencyMatrix[SUM_NODES][SUM_NODES];
 	makeAdjacencyMatrix(&m, adjacencyMatrix);
-	showAdjacencyMatrix(adjacencyMatrix);
-	
-	adjList adjacencyList[SUM_NODES];
+	showAdjacencyMatrix(&m, adjacencyMatrix);
+
 	createAdjacencyList(&m, adjacencyList);
 	showAdjacencyList(adjacencyList);
 	discardAdjacencyList(adjacencyList);
