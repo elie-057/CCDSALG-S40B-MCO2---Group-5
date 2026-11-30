@@ -35,6 +35,7 @@ typedef struct
     int mysteryCount;
     int enemyCount;
     int found;
+    int error;
 } BestRoute;
 
 /* Return the node type as text for the route display. */
@@ -59,6 +60,7 @@ void initializeBestRoute(BestRoute *best)
     best->mysteryCount = 0;
     best->enemyCount = 0;
     best->found = 0;
+    best->error = 0;
 }
 
 /* Count the three node types used by the route objectives. */
@@ -175,7 +177,10 @@ void breadthFirstSearch(int adjacencyMatrix[TOTAL_NODES][TOTAL_NODES],
     queue = (PathState *)malloc((size_t)capacity * sizeof(PathState));
 
     if (queue == NULL)
+    {
+        best->error = 1;
         return;
+    }
 
     /* Begin from every active node in the first row. */
     for (start = 0; start < COLUMNS; start++)
@@ -188,6 +193,7 @@ void breadthFirstSearch(int adjacencyMatrix[TOTAL_NODES][TOTAL_NODES],
             if (!enqueuePath(&queue, &rear, &capacity, &newPath))
             {
                 free(queue);
+                best->error = 1;
                 return;
             }
         }
@@ -227,6 +233,7 @@ void breadthFirstSearch(int adjacencyMatrix[TOTAL_NODES][TOTAL_NODES],
                     if (!enqueuePath(&queue, &rear, &capacity, &newPath))
                     {
                         free(queue);
+                        best->error = 1;
                         return;
                     }
                 }
@@ -286,6 +293,13 @@ void displayRoute(const char *algorithm, const char *objectiveName,
 
     printf("\n%s - %s\n", algorithm, objectiveName);
 
+    if (best.error)
+    {
+        printf("Search could not be completed because memory allocation failed.\n");
+        printf("Average runtime: %.6f ms\n", runtime);
+        return;
+    }
+
     if (!best.found)
     {
         printf("No complete route was found.\n");
@@ -300,7 +314,7 @@ void displayRoute(const char *algorithm, const char *objectiveName,
         id = best.path[i];
 
         printf("%d (R%d,C%d,%s)",
-               id + 1, (id / COLUMNS) + 1, (id % COLUMNS) + 1,
+               id, (id / COLUMNS) + 1, (id % COLUMNS) + 1,
                getTypeName(nodeTypes[id]));
 
         if (i < best.length - 1)
@@ -323,7 +337,8 @@ double measureBFS(int adjacencyMatrix[TOTAL_NODES][TOTAL_NODES],
 {
     clock_t startTime, endTime;
     int repetitions = 0;
-    const int maximumRepetitions = 100;
+    const int maximumRepetitions = 100000;
+    const double minimumDurationSeconds = 0.10;
 
     startTime = clock();
 
@@ -334,20 +349,21 @@ double measureBFS(int adjacencyMatrix[TOTAL_NODES][TOTAL_NODES],
         repetitions++;
         endTime = clock();
     }
-    while (repetitions < maximumRepetitions &&
-           (double)(endTime - startTime) / CLOCKS_PER_SEC < 0.01);
+    while (!result->error && repetitions < maximumRepetitions &&
+           (double)(endTime - startTime) / CLOCKS_PER_SEC < minimumDurationSeconds);
 
     return ((double)(endTime - startTime) / CLOCKS_PER_SEC * 1000.0)
            / repetitions;
 }
 
-/* Same timing method used for DFS so the comparison is consistent. */
+/* Use the same measurement duration and repetition limit for DFS. */
 double measureDFS(int adjacencyMatrix[TOTAL_NODES][TOTAL_NODES],
                   int nodeTypes[], int objective, BestRoute *result)
 {
     clock_t startTime, endTime;
     int repetitions = 0;
-    const int maximumRepetitions = 100;
+    const int maximumRepetitions = 100000;
+    const double minimumDurationSeconds = 0.10;
 
     startTime = clock();
 
@@ -358,8 +374,8 @@ double measureDFS(int adjacencyMatrix[TOTAL_NODES][TOTAL_NODES],
         repetitions++;
         endTime = clock();
     }
-    while (repetitions < maximumRepetitions &&
-           (double)(endTime - startTime) / CLOCKS_PER_SEC < 0.01);
+    while (!result->error && repetitions < maximumRepetitions &&
+           (double)(endTime - startTime) / CLOCKS_PER_SEC < minimumDurationSeconds);
 
     return ((double)(endTime - startTime) / CLOCKS_PER_SEC * 1000.0)
            / repetitions;
@@ -401,80 +417,4 @@ void runTraversal(int adjacencyMatrix[TOTAL_NODES][TOTAL_NODES],
         printf("Runtime comparison: BFS = %.6f ms | DFS = %.6f ms\n",
                bfsTime, dfsTime);
     }
-}
-
-//Initiate a sample map for autonomously testing this file.
-void initiateSampleGraph(int adjacencyMatrix[TOTAL_NODES][TOTAL_NODES], int nodeTypes[TOTAL_NODES])
-{
-	int nodeID, r1, r2, r3, c1, c2, l, m, r, nL, nM, nR;
-	
-	for (r1 = 0; r1 < TOTAL_NODES; r1++)
-	{
-		nodeTypes[r1] = EMPTY;
-		
-		for (c1 = 0; c1 < TOTAL_NODES; c1++)
-			adjacencyMatrix[r1][c1] = 0;
-	}
-	
-	for (r2 = 0; r2 < ROWS; r2++)
-	{
-		for (c2 = 2; c2 <= 4; c2++)
-		{
-			nodeID = r2 * COLUMNS + c2;
-			
-			if (r2 == 0)
-				nodeTypes[nodeID] = ENEMY;
-				
-			else if (r2 == ROWS - 1)
-				nodeTypes[nodeID] = REST;
-				
-			else
-			{
-				if ((r2 + c2) % 5 == 0)
-                    nodeTypes[nodeID] = TREASURE;
-                    
-                else if ((r2 + c2) % 5 == 1)
-                    nodeTypes[nodeID] = MYSTERY;
-                    
-                else if ((r2 + c2) % 5 == 2)
-                    nodeTypes[nodeID] = ENEMY;
-                    
-                else if ((r2 + c2) % 5 == 3)
-                    nodeTypes[nodeID] = MERCHANT;
-                    
-                else
-                    nodeTypes[nodeID] = REST;
-			}
-		}
-	}
-	
-	for (r3 = 0; r3 < ROWS - 1; r3++)
-	{
-		l = COLUMNS * r3 + 2;
-        m = COLUMNS * r3 + 3;
-        r = COLUMNS * r3 + 4;
-
-        nL = (r3 + 1) * COLUMNS + 2;
-        nM = (r3 + 1) * COLUMNS + 3;
-        nR = (r3 + 1) * COLUMNS + 4;
-
-        adjacencyMatrix[l][nL] = 1;
-        adjacencyMatrix[l][nM] = 1;
-        adjacencyMatrix[m][nM] = 1;
-        adjacencyMatrix[r][nM] = 1;
-        adjacencyMatrix[r][nR] = 1;
-	}	
-}
-
-int main()
-{
-	int adjacencyMatrix[TOTAL_NODES][TOTAL_NODES];
-	int nodeTypes[TOTAL_NODES];
-	
-	srand((unsigned int)time(NULL));
-	
-	initiateSampleGraph(adjacencyMatrix, nodeTypes);
-	runTraversal(adjacencyMatrix, nodeTypes);
-	
-	return 0;
 }
