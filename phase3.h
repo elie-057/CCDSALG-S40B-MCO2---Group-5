@@ -1,7 +1,13 @@
 #ifndef PHASE3_H
 #define PHASE3_H
 
-/* Runs BFS and DFS using the map data created in Phase 2. */
-void runTraversal(int adjacencyMatrix[96][96], int nodeTypes[96]);
+#define PHASE3_ROWS 12
+#define PHASE3_COLUMNS 8
+#define PHASE3_TOTAL_NODES (PHASE3_ROWS * PHASE3_COLUMNS)
+
+/* Runs BFS and DFS for the four required route objectives. */
+void runTraversal(
+    int adjacencyMatrix[PHASE3_TOTAL_NODES][PHASE3_TOTAL_NODES],
+    int nodeTypes[PHASE3_TOTAL_NODES]);
 
 #endif
