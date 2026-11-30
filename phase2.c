@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include "phase3.h"
 
 #define ROWS 12
 #define COLUMNS 8
@@ -56,16 +57,16 @@ nodeType obtainArbitraryNodeType()
 {
 	int pick = randomNumber(1, 100);
 	
-	if (pick < 40)
+	if (pick <= 40)
 		return ENEMY;
 		
-	else if (pick < 65)
+	else if (pick <= 65)
 		return MYSTERY;
 		
-	else if (pick < 80)
+	else if (pick <= 80)
 		return TREASURE;
 		
-	else if (pick < 95)
+	else if (pick <= 95)
 		return REST;
 		
 	else
@@ -242,93 +243,141 @@ void createMap(map* m)
             }
         }
 	}
+
+    /* The final row is generated after the penultimate row. Since every
+       node in the final row is REST, remove any REST node directly above it
+       when the two nodes could be connected by an edge. */
+    for (i = 0; i < COLUMNS; i++)
+    {
+        if (m->isNode[ROWS - 2][i] && m->N[ROWS - 2][i].nt == REST)
+        {
+            for (c = 0; c < COLUMNS; c++)
+            {
+                if (m->isNode[ROWS - 1][c] && columnDistance(i, c) <= 2)
+                {
+                    m->N[ROWS - 2][i].nt = ENEMY;
+                    break;
+                }
+            }
+        }
+    }
 }
 
-void makeSides(map* m) 
+void makeSides(map* m)
 {
-	int maximumRowEdges = COLUMNS * 2, r, c, rowSourceColumns[COLUMNS * 2],
-	rowDestinationColumns[COLUMNS * 2], rowEdgeCtr, nextRow, targetCtr, 
-	columnDifference, potentialTargets[COLUMNS], maximumEdges, makeEdges, i,
-	j, k, chosenTargets[COLUMNS], chosenIndex, tries, crosses, l, destinationID;
-	
-    for (r = 0; r < ROWS - 1; r++) 
-	{	
-		rowEdgeCtr = 0;
-	
-        for (c = 0; c < COLUMNS; c++) 
-		{
-            if (m->isNode[r][c]) 
-			{
-                nextRow = r + 1;
+    int r, c, i, j, nextRow, targetCtr, potentialTargets[COLUMNS];
+    int desiredEdges, safeTargets[COLUMNS], safeCtr, nextMinimum;
+    int destinationColumn, destinationID;
+    int rowSourceColumns[COLUMNS * 2];
+    int rowDestinationColumns[COLUMNS * 2];
+    int rowEdgeCtr, l, crosses;
+    int chosenTargets[COLUMNS];
+
+    for (r = 0; r < ROWS - 1; r++)
+    {
+        rowEdgeCtr = 0;
+        nextRow = r + 1;
+
+        for (c = 0; c < COLUMNS; c++)
+        {
+            if (m->isNode[r][c])
+            {
                 targetCtr = 0;
 
-                for (i = 0; i < COLUMNS; i++) 
-				{
-                    if (m->isNode[nextRow][i]) 
-					{
-                        columnDifference = columnDistance(c, i);
-                        
-                        if (columnDifference <= 2)
-                        {
-                        	potentialTargets[targetCtr] = i;
-                        	targetCtr++;
-						}
-                        	
+                /* Collect valid destinations in ascending column order. */
+                for (i = 0; i < COLUMNS; i++)
+                {
+                    if (m->isNode[nextRow][i] && columnDistance(c, i) <= 2)
+                    {
+                        potentialTargets[targetCtr] = i;
+                        targetCtr++;
                     }
                 }
 
-                if (targetCtr > 0) 
-				{
-                    if (targetCtr > 2) 
-                        maximumEdges = 2;
-                        
-                    else 
-                        maximumEdges = targetCtr;
-                    
-                    makeEdges = randomNumber(1, maximumEdges);
-					
-					for (j = 0; j < COLUMNS; j++)
-						chosenTargets[j] = 0;
-					
-                    for (k = 0; k < makeEdges; k++) 
-					{
-                        chosenIndex = -1; 
-						tries = 0; 
-						crosses = 1;
-						
-						while (tries < 15 && (crosses || chosenTargets[chosenIndex] || chosenIndex == -1))
-						{
-							chosenIndex = potentialTargets[randomNumber(0, targetCtr - 1)];
-							crosses = 0;
-							
-							for (l = 0; l < rowEdgeCtr; l++)
+                if (targetCtr > 0)
+                {
+                    for (j = 0; j < COLUMNS; j++)
+                        chosenTargets[j] = 0;
+
+                    /*
+                       The first edge uses the leftmost valid destination.
+                       Since sources and destinations are processed in column
+                       order, these primary edges cannot cross.
+                    */
+                    destinationColumn = potentialTargets[0];
+                    chosenTargets[destinationColumn] = 1;
+
+                    destinationID = m->N[nextRow][destinationColumn].id;
+                    m->N[r][c].outgo[m->N[r][c].outgoCtr] = destinationID;
+                    m->N[r][c].outgoCtr++;
+                    rowSourceColumns[rowEdgeCtr] = c;
+                    rowDestinationColumns[rowEdgeCtr] = destinationColumn;
+                    rowEdgeCtr++;
+
+                    /* Keep the original one-or-two outgoing edge behavior. */
+                    desiredEdges = randomNumber(1, targetCtr > 2 ? 2 : targetCtr);
+
+                    if (desiredEdges == 2)
+                    {
+                        /*
+                           Do not let an optional second edge cross the
+                           primary edge of any later source node.
+                        */
+                        nextMinimum = COLUMNS;
+                        for (i = c + 1; i < COLUMNS; i++)
+                        {
+                            if (m->isNode[r][i])
                             {
-                                if ((rowSourceColumns[l] > c &&
-                                     rowDestinationColumns[l] < chosenIndex) ||
-                                    (rowSourceColumns[l] < c &&
-                                     rowDestinationColumns[l] > chosenIndex))
-                                    crosses = 1;
+                                for (j = 0; j < COLUMNS; j++)
+                                {
+                                    if (m->isNode[nextRow][j] && columnDistance(i, j) <= 2)
+                                    {
+                                        nextMinimum = j;
+                                        break;
+                                    }
+                                }
+                                break;
                             }
+                        }
 
-                            tries++;
-						}
+                        safeCtr = 0;
+                        for (i = 0; i < targetCtr; i++)
+                        {
+                            destinationColumn = potentialTargets[i];
+                            if (!chosenTargets[destinationColumn] && destinationColumn <= nextMinimum)
+                            {
+                                crosses = 0;
+                                for (l = 0; l < rowEdgeCtr; l++)
+                                {
+                                    if ((rowSourceColumns[l] > c && rowDestinationColumns[l] < destinationColumn) ||
+                                        (rowSourceColumns[l] < c && rowDestinationColumns[l] > destinationColumn))
+                                        crosses = 1;
+                                }
 
-                        if (rowEdgeCtr < maximumRowEdges && chosenIndex != -1 && !crosses && m->N[r][c].outgoCtr < COLUMNS && !chosenTargets[chosenIndex]) 
-						{
-                            chosenTargets[chosenIndex] = 1;
-                            rowSourceColumns[rowEdgeCtr] = c;
-                            rowDestinationColumns[rowEdgeCtr] = chosenIndex;
-                            rowEdgeCtr++;
+                                if (!crosses)
+                                {
+                                    safeTargets[safeCtr] = destinationColumn;
+                                    safeCtr++;
+                                }
+                            }
+                        }
 
-                            destinationID = m->N[nextRow][chosenIndex].id;
+                        if (safeCtr > 0 && m->N[r][c].outgoCtr < COLUMNS)
+                        {
+                            destinationColumn = safeTargets[randomNumber(0, safeCtr - 1)];
+                            chosenTargets[destinationColumn] = 1;
+                            destinationID = m->N[nextRow][destinationColumn].id;
                             m->N[r][c].outgo[m->N[r][c].outgoCtr] = destinationID;
                             m->N[r][c].outgoCtr++;
+                            rowSourceColumns[rowEdgeCtr] = c;
+                            rowDestinationColumns[rowEdgeCtr] = destinationColumn;
+                            rowEdgeCtr++;
                         }
-                	}
-				}
-         	}
-		}
-	}
+                    }
+                }
+            }
+        }
+    }
 }
 
 void displayNodeTable(map* m) 
@@ -511,6 +560,8 @@ int main()
 {
 	map m;
 	int adjacencyMatrix[SUM_NODES][SUM_NODES];
+	int nodeTypes[SUM_NODES];
+	int r, c;
 	adjList adjacencyList[SUM_NODES];
 	
 	srand((unsigned int)time(NULL));
@@ -531,6 +582,22 @@ int main()
 	createAdjacencyList(&m, adjacencyList);
 	showAdjacencyList(adjacencyList);
 	discardAdjacencyList(adjacencyList);
+
+	/* Convert Phase 2 node types into the array expected by Phase 3. */
+	for (r = 0; r < ROWS; r++)
+	{
+		for (c = 0; c < COLUMNS; c++)
+		{
+			int id = m.N[r][c].id;
+			if (m.isNode[r][c])
+				nodeTypes[id] = (int)m.N[r][c].nt;
+			else
+				nodeTypes[id] = EMPTY;
+		}
+	}
+
+	/* Run the existing BFS and DFS implementation on the generated map. */
+	runTraversal(adjacencyMatrix, nodeTypes);
 	
 	return 0;
 }
